@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agensi Agent Web — an open agentic website</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#0b1020; color:#eef1ff; margin:0; padding:16px; max-width:860px; margin-inline:auto; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .sub { color:#9fb0e8; font-size:14px; margin:0 0 12px; }
+  .card { background:#141b36; border:1px solid #26315e; border-radius:12px; padding:14px; margin-bottom:12px; }
+  #log { white-space:pre-wrap; font-size:14px; line-height:1.5; min-height:120px; }
+  .trace { color:#8fd0ff; font-size:12px; }
+  input[type=text] { width:100%; box-sizing:border-box; padding:11px; border-radius:9px; border:1px solid #33428a; background:#0e1430; color:#fff; font-size:15px; }
+  button { padding:11px 18px; border-radius:9px; border:0; background:#3d6bff; color:#fff; font-size:15px; cursor:pointer; margin-top:8px; }
+  .chips button { background:#1b2450; border:1px solid #33428a; margin:4px 4px 0 0; font-size:13px; padding:7px 11px; }
+  code { background:#0e1430; padding:1px 5px; border-radius:5px; }
+  details { font-size:13px; color:#cdd7ff; }
+  summary { cursor:pointer; font-weight:600; color:#fff; }
+</style>
+</head>
+<body>
+<h1>Agensi Agent Web</h1>
+<p class="sub">An open agentic website: this page publishes a portable agent network
+(<code>agent-manifest.json</code> + <code>agensi_skill_finder.json</code>) and runs it in your browser.
+Ask for a job; the front agent delegates to a scout and an explainer and recommends a real catalog skill.
+Runs in labeled offline-demo mode with no key, or bring your own OpenAI-compatible key below.</p>
+
+<div class="card">
+  <div id="log">Loading network…</div>
+</div>
+
+<div class="card">
+  <input id="q" type="text" placeholder="e.g. review my code, or get a price-drop refund">
+  <div class="chips">
+    <button data-q="review my code for bugs">Review my code</button>
+    <button data-q="get a refund after a price drop">Price-drop refund</button>
+    <button data-q="write tests for my module">Write tests</button>
+    <button data-q="clean up my git commits">Clean up commits</button>
+  </div>
+  <button id="ask">Ask the agent network</button>
+</div>
+
+<details class="card">
+  <summary>Bring your own key (optional)</summary>
+  <p>Endpoint and key stay in this browser tab and are sent only to the endpoint you enter.</p>
+  <input id="endpoint" type="text" placeholder="https://your-router.example/v1">
+  <input id="key" type="text" placeholder="API key" style="margin-top:6px">
+  <input id="model" type="text" placeholder="model name" style="margin-top:6px">
+  <button id="askByok">Ask with my key</button>
+</details>
+
+<details class="card">
+  <summary>Load a peer network (with your approval)</summary>
+  <p>Paste another agentic site's network JSON URL. Nothing loads until you approve,
+  and no private context about you is shared with the peer (deny-by-default).
+  Try this site's own network as a peer: paste this page's address + <code>agensi_skill_finder.json</code>.</p>
+  <input id="peerUrl" type="text" placeholder="https://peer.example/agensi_skill_finder.json">
+  <button id="loadPeer">Load peer network</button>
+  <div id="peerLog" style="white-space:pre-wrap;font-size:13px;margin-top:8px"></div>
+</details>
+
+<details class="card">
+  <summary>For other agents: machine-readable entry points</summary>
+  <p>Manifest: <code>agent-manifest.json</code> · Network definition: <code>agensi_skill_finder.json</code> ·
+  Catalog data: <code>skills.json</code> · Runtime: <code>runtime.js</code>.
+  Peer sites may load this network with user approval; private context is deny-by-default.</p>
+</details>
+
+<script type="module">
+import { validateNetwork, runDemoTurn, runByokTurn } from "./runtime.js";
+
+const log = document.getElementById("log");
+const [network, catalog] = await Promise.all([
+  fetch("./agensi_skill_finder.json").then((r) => r.json()),
+  fetch("./skills.json").then((r) => r.json()),
+]);
+const errors = validateNetwork(network);
+const header = errors.length
+  ? "Network failed validation: " + errors.join("; ")
+  : `Network "${network.metadata.name}" loaded and validated. Front agent: ${network.metadata.front_agent}. Catalog: ${catalog.skills.length} skills.`;
+log.textContent = header;
+
+function show(out) {
+  const trace = (out.trace || []).map((t) => `  ↳ ${t.agent}: ${t.action}`).join("\n");
+  log.textContent = out.reply + (trace ? `\n\nAgent trace:\n${trace}` : "");
+}
+// First-screen proof: run one real demo turn immediately so a visitor sees the
+// network delegate and recommend without having to guess what to type.
+if (!errors.length) {
+  const demo = runDemoTurn(network, catalog, "review my code for bugs");
+  const trace = (demo.trace || []).map((t) => `  ↳ ${t.agent}: ${t.action}`).join("\n");
+  log.textContent = `${header}\n\nLive example — “review my code for bugs”:\n${demo.reply}\n\nAgent trace:\n${trace}\n\nAsk your own job below.`;
+}
+document.getElementById("ask").onclick = () => show(runDemoTurn(network, catalog, document.getElementById("q").value));
+document.querySelectorAll(".chips button").forEach((b) => (b.onclick = () => { document.getElementById("q").value = b.dataset.q; document.getElementById("ask").click(); }));
+document.getElementById("askByok").onclick = async () => {
+  log.textContent = "Calling your router…";
+  show(await runByokTurn(network, catalog, document.getElementById("q").value, {
+    endpoint: document.getElementById("endpoint").value,
+    apiKey: document.getElementById("key").value,
+    model: document.getElementById("model").value,
+  }));
+};
+document.getElementById("loadPeer").onclick = async () => {
+  const peerLog = document.getElementById("peerLog");
+  const url = document.getElementById("peerUrl").value.trim();
+  if (!url) { peerLog.textContent = "Paste a peer network JSON URL first."; return; }
+  // Peer loading requires explicit user approval; private context stays local.
+  if (!confirm(`Load the peer network at:\n${url}\n\nNo private context about you will be shared.`)) {
+    peerLog.textContent = "Peer load cancelled — nothing was fetched.";
+    return;
+  }
+  peerLog.textContent = "Fetching peer network…";
+  try {
+    const peer = await fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    const peerErrors = validateNetwork(peer);
+    if (peerErrors.length) {
+      peerLog.textContent = `Peer network failed validation: ${peerErrors.join("; ")}`;
+      return;
+    }
+    const agents = peer.tools.map((a) => `• ${a.name} — ${a.function.description}`).join("\n");
+    peerLog.textContent = `Peer network "${peer.metadata.name}" loaded and validated.\nFront agent: ${peer.metadata.front_agent}\nAgents:\n${agents}`;
+  } catch (e) {
+    peerLog.textContent = `Could not load peer network (${e.message}). The peer must serve its JSON with CORS enabled for cross-origin loading.`;
+  }
+};
+</script>
+</body>
+</html>

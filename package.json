@@ -1,0 +1,1 @@
+{"description":"Agensi Agent Web — an open agentic website publishing a portable agent network (agensi_skill_finder) that any browser runtime can load, inspect, and run. Built for the Open Agentic Web Challenge.","name":"agensi-agent-web","private":true,"scripts":{"start":"node server.mjs","test":"node --test test/runtime.test.js"},"type":"module","version":"0.1.0"}
