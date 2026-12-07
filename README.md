@@ -11,6 +11,10 @@ to the open agentic web MVP 0.3 specification: a public manifest, a resolvable
 network definition, and a browser runtime with user-approved peer loading and
 deny-by-default private context.
 
+**Live site:** https://agensi-agent-web.vercel.app/ — the first screen already
+shows a worked example ("review my code for bugs" → recommendation + agent
+trace). Manifest: https://agensi-agent-web.vercel.app/agent-manifest.json
+
 ## Machine-readable entry points (for other agents)
 
 | File | What it is |
